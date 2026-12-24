@@ -1,6 +1,6 @@
 // A ogni modifica dei file cambia VERSIONE, altrimenti il telefono tiene quelli vecchi.
-const VERSIONE = 'pasti-3';
-const FILE = ['./', './index.html', './stile.css', './asap.woff2', './app.js', './calcoli.js',
+const VERSIONE = 'pasti-4';
+const FILE = ['./', './index.html', './stile.css', './instrument-sans.woff2', './app.js', './calcoli.js',
   './manifest.webmanifest', './icona.svg', './icona-192.png', './icona-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(
