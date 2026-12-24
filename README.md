@@ -1,0 +1,14 @@
+# Diario pasti
+
+App web per Android che registra i pasti con un tocco e dice quanto manca all'obiettivo di carboidrati, grassi e proteine. Funziona offline. I dati restano nel browser del telefono.
+
+## File da importare
+- `alimenti.csv`: `alimento,carbo,grassi,pro,note`, valori per 100 g.
+- `piano.csv`: `pasto,alternativa,alimento,grammi,grammi_riposo,fisso`. `grammi_riposo` è la dose nei giorni senza allenamento, vuota se uguale. `fisso` vale 1 per ciò che non si divide (uova, vasetti). Tre righe con pasto `obiettivo` danno i macro del giorno.
+- `pasti.csv`: `data,pasto,descrizione,carbo,grassi,pro`. È anche il formato di esportazione.
+
+I CSV personali non entrano nel repository (`.gitignore`). L'importazione non cambia mai i giorni già registrati sul telefono.
+
+## Sviluppo
+Nessuna dipendenza e nessuna build. `npm test` prova i calcoli. Per aprirla serve un server locale qualsiasi sulla cartella.
+Dopo ogni modifica cambia `VERSIONE` in `sw.js`, altrimenti il telefono continua a usare i file vecchi.

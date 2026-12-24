@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e9eef0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101a1f" media="(prefers-color-scheme: dark)">
+<!-- Niente richieste verso altri siti: i dati restano sul telefono. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<title>Diario pasti</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icona.svg" type="image/svg+xml">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<div id="app"></div>
+<div id="avviso" role="status"></div>
+<dialog id="finestra" aria-labelledby="titolo-finestra"></dialog>
+<input id="file" type="file" accept=".csv,text/csv,text/comma-separated-values" multiple hidden>
+<noscript>Per usare il diario serve JavaScript.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
