@@ -29,7 +29,7 @@ function salva(modifica) {
   try {
     localStorage.setItem(CHIAVE, JSON.stringify(nuovo));
   } catch (e) {
-    avvisa(`Non salvato: ${e.message}`);
+    avvisa(`Non salvato: ${e.message}`, null, true);
     return false;
   }
   stato = nuovo;
@@ -65,25 +65,27 @@ function h(tag, attr = {}, ...figli) {
 }
 
 let timer;
-function avvisa(testo, annulla) {
+function avvisa(testo, annulla, errore) {
   clearTimeout(timer);
   const chiudi = () => $('avviso').replaceChildren();
   $('avviso').replaceChildren(h('span', {}, testo),
-    annulla ? h('button', { class: 'nudo', onclick: () => { chiudi(); annulla(); } }, 'Annulla') : '');
-  timer = setTimeout(chiudi, annulla ? 8000 : 5000);
+    annulla ? h('button', { onclick: () => { chiudi(); annulla(); } }, 'Annulla')
+      : errore ? h('button', { onclick: chiudi }, 'Chiudi') : '');
+  // Un errore resta finché non lo chiudi.
+  if (!errore) timer = setTimeout(chiudi, annulla ? 8000 : 5000);
 }
 
 function apri(titolo, ...contenuto) {
   const f = $('finestra');
   f.replaceChildren(
     h('div', { class: 'riga' },
-      h('h2', { id: 'titolo-finestra', class: 'cresce' }, titolo),
-      h('button', { type: 'button', class: 'icona nudo', 'aria-label': 'Chiudi', onclick: () => f.close() }, '×')),
+      h('h2', { id: 'titolo-finestra', class: 'cresce', tabindex: '-1' }, titolo),
+      h('button', { type: 'button', class: 'testuale', onclick: () => f.close() }, 'Chiudi')),
     ...contenuto);
   if (!f.open) f.showModal();
+  $('titolo-finestra').focus();
 }
 
-const numeri = m => `${m.carbo} C · ${m.grassi} G · ${m.pro} P`;
 const maiuscola = t => t[0].toUpperCase() + t.slice(1);
 const nomeData = d => {
   const [a, m, g] = d.split('-').map(Number);
@@ -154,19 +156,52 @@ async function importa(files) {
     }
   } catch (e) {
     $('finestra').close();
-    avvisa(`Niente importato. ${e.message}`);
+    avvisa(`Niente importato. ${e.message}`, null, true);
   }
 }
 
+// ---------- Pezzi di interfaccia ----------
+const SIGLE = { carbo: 'C', grassi: 'G', pro: 'P' };
+const numeri = m => c.MACRO.map(k => h('span', { class: 'macro', stile: { '--c': `var(--${k})` } },
+  h('span', { 'aria-hidden': 'true' }, SIGLE[k]), h('span', { class: 'nascosto' }, NOMI[k]), ` ${m[k]}`));
+
+// Un ingrediente per riga, come lo pesi.
+const dosi = voci => h('ul', { class: 'dosi', role: 'list' }, voci.map(v =>
+  h('li', {}, h('b', {}, v.g ? `${v.g} g` : 'q.b.'), h('span', {}, v.a))));
+
+const campo = (id, testo, controllo) => h('div', { class: 'campo' }, h('label', { for: id }, testo), controllo);
+
+// Errori scritti sotto il campo: i messaggi del browser spariscono da soli.
+function controlla(form) {
+  for (const x of form.querySelectorAll('.errore-campo')) x.remove();
+  let primo;
+  for (const i of form.querySelectorAll('input')) {
+    const valido = i.checkValidity();
+    i.toggleAttribute('aria-invalid', false);
+    i.removeAttribute('aria-describedby');
+    if (valido) continue;
+    i.setAttribute('aria-invalid', 'true');
+    i.setAttribute('aria-describedby', `${i.id}-errore`);
+    i.closest('.riga, .campo').after(h('p', { id: `${i.id}-errore`, class: 'errore errore-campo' }, i.dataset.errore));
+    primo ??= i;
+  }
+  primo?.focus();
+  return !primo;
+}
+
 // ---------- Finestre ----------
+let pastoAperto = null;
+
 // `indice` nullo = nuovo pasto.
 function modificaPasto(pasto, partenza, indice = null) {
+  pastoAperto = pasto;
   let voci = partenza?.voci?.every(v => stato.alimenti[v.a]) ? partenza.voci.map(({ a, g }) => ({ a, g })) : null;
   if (!partenza) voci = [];
   const libera = {
     descrizione: partenza?.descrizione ?? '',
     ...Object.fromEntries(c.MACRO.map(k => [k, partenza?.[k] ?? ''])),
   };
+  const azione = indice === null ? 'Registra' : 'Salva';
 
   const conferma = o => {
     const f = g => {
@@ -178,22 +213,19 @@ function modificaPasto(pasto, partenza, indice = null) {
   };
 
   function aGrammi() {
-    const totale = h('p', { class: 'totale', 'aria-live': 'polite' });
-    const aggiorna = () => { totale.textContent = numeri(c.macroVoci(voci, stato.alimenti)); };
+    const totale = h('p', { class: 'totale', 'aria-live': 'polite', 'aria-atomic': 'true' });
+    const aggiorna = () => totale.replaceChildren(...numeri(c.macroVoci(voci, stato.alimenti)));
     aggiorna();
-    const nuovo = h('input', { list: 'alimenti', autocomplete: 'off', placeholder: 'Cerca un alimento' });
+    const nuovo = h('input', { id: 'nuovo-alimento', list: 'alimenti', autocomplete: 'off', 'data-errore': 'Alimento non in lista. Scegline uno proposto oppure inserisci i macro a mano.' });
     const aggiungi = () => {
       const a = nuovo.value.trim().toLowerCase();
-      if (!a) return true;
       if (!stato.alimenti[a]) {
-        nuovo.setCustomValidity('Non è nella lista. Scegli un alimento proposto o inserisci i macro a mano.');
-        nuovo.reportValidity();
-        return false;
+        nuovo.setCustomValidity('non in lista');
+        return void controlla(nuovo.form);
       }
-      voci.push({ a, g: 100 });
+      voci.push({ a, g: stato.alimenti[a].pezzo ?? 100 });
       aGrammi();
       [...$('finestra').querySelectorAll('.grammi')].at(-1).focus();
-      return true;
     };
     nuovo.addEventListener('input', () => {
       nuovo.setCustomValidity('');
@@ -201,65 +233,73 @@ function modificaPasto(pasto, partenza, indice = null) {
       if (stato.alimenti[nuovo.value] && !Object.keys(stato.alimenti).some(a => a !== nuovo.value && a.startsWith(nuovo.value))) aggiungi();
     });
     apri(maiuscola(pasto), h('form', {
+      novalidate: true,
       onsubmit: e => {
         e.preventDefault();
         if (nuovo.value.trim()) return void aggiungi();
-        if (!voci.length) return void nuovo.focus();
-        conferma({ voci, descrizione: c.descrivi(voci), ...c.macroVoci(voci, stato.alimenti) });
+        nuovo.setCustomValidity(voci.length ? '' : 'vuoto');
+        if (controlla(e.target)) conferma({ voci, descrizione: c.descrivi(voci), ...c.macroVoci(voci, stato.alimenti) });
       },
     },
     voci.map((v, i) => h('div', { class: 'riga' },
-      h('span', { class: 'cresce' }, v.a),
+      h('label', { class: 'cresce', for: `grammi-${i}` }, v.a, h('span', { class: 'nascosto' }, ', grammi')),
       h('input', {
-        class: 'grammi', type: 'number', inputmode: 'decimal', min: 0, max: 5000, step: 'any', required: true, value: v.g, 'aria-label': `Grammi di ${v.a}`,
+        id: `grammi-${i}`, class: 'grammi', type: 'number', inputmode: 'decimal', min: 0, max: 5000, step: 'any', required: true, value: v.g,
+        'data-errore': `Scrivi i grammi di ${v.a}, da 0 a 5000.`,
         onfocus: e => e.target.select(),
         oninput: e => { v.g = Math.max(0, e.target.valueAsNumber || 0); aggiorna(); },
       }),
-      h('button', { type: 'button', class: 'icona nudo', 'aria-label': `Togli ${v.a}`, onclick: () => { voci.splice(i, 1); aGrammi(); } }, '×'))),
-    h('div', { class: 'riga' },
-      h('label', { class: 'cresce' }, 'Aggiungi un alimento', nuovo)),
+      h('span', { 'aria-hidden': 'true' }, 'g'),
+      h('button', { type: 'button', class: 'testuale', 'aria-label': `Togli ${v.a}`, onclick: () => { voci.splice(i, 1); aGrammi(); } }, 'Togli'))),
+    campo('nuovo-alimento', 'Aggiungi un alimento', nuovo),
     h('datalist', { id: 'alimenti' }, Object.keys(stato.alimenti).sort().map(a => h('option', { value: a }))),
     totale,
-    h('button', { class: 'primario' }, indice === null ? 'Registra' : 'Salva'),
-    h('button', { type: 'button', class: 'nudo', onclick: aMano }, 'Non so i grammi: inserisco i macro')));
+    h('button', { class: 'tasto' }, azione),
+    h('button', { type: 'button', class: 'testuale', onclick: aMano }, 'Non so i grammi, scrivo i macro')));
   }
 
   function aMano() {
-    const campo = (k, attr) => h('input', { ...attr, required: true, value: libera[k], oninput: e => { libera[k] = e.target.value; } });
+    const scrivi = (k, attr) => h('input', { id: `mano-${k}`, ...attr, required: true, value: libera[k], oninput: e => { libera[k] = e.target.value; } });
     apri(maiuscola(pasto), h('form', {
+      novalidate: true,
       onsubmit: e => {
         e.preventDefault();
-        conferma({ voci: null, descrizione: libera.descrizione.trim(), ...Object.fromEntries(c.MACRO.map(k => [k, Math.round(Number(libera[k]))])) });
+        if (controlla(e.target)) conferma({ voci: null, descrizione: libera.descrizione.trim(), ...Object.fromEntries(c.MACRO.map(k => [k, Math.round(Number(libera[k]))])) });
       },
     },
-    h('label', {}, 'Cosa hai mangiato', campo('descrizione', { maxlength: 300, pattern: '.*\\S.*' })),
-    h('div', { class: 'riga' }, c.MACRO.map(k => h('label', { class: 'cresce' }, `${maiuscola(NOMI[k])} (g)`,
-      campo(k, { type: 'number', inputmode: 'decimal', min: 0, max: 2000, step: 'any' })))),
-    h('button', { class: 'primario' }, indice === null ? 'Registra' : 'Salva'),
-    h('button', { type: 'button', class: 'nudo', onclick: () => { voci ??= []; aGrammi(); } }, 'Uso gli alimenti con i grammi')));
+    campo('mano-descrizione', 'Cosa hai mangiato', scrivi('descrizione', { maxlength: 300, pattern: '.*\\S.*', 'data-errore': 'Scrivi cosa hai mangiato.' })),
+    c.MACRO.map(k => campo(`mano-${k}`, `${maiuscola(NOMI[k])}, in grammi`,
+      scrivi(k, { type: 'number', inputmode: 'decimal', min: 0, max: 2000, step: 'any', 'data-errore': `Scrivi i grammi di ${NOMI[k]}, da 0 a 2000.` }))),
+    h('button', { class: 'tasto' }, azione),
+    h('button', { type: 'button', class: 'testuale', onclick: () => { voci ??= []; aGrammi(); } }, 'Uso gli alimenti con i grammi')));
   }
 
   if (voci) aGrammi(); else aMano();
 }
 
 function chiudiGiornata() {
+  pastoAperto = null;
   const mancanti = daFare();
   const scelte = Object.fromEntries(mancanti.map(p => [p, 0]));
   const lista = Object.fromEntries(mancanti.map(p => [p, opzioniDi(p).filter(o => o.voci)]));
-  const risultato = h('div', { 'aria-live': 'polite' });
+  const risultati = Object.fromEntries(mancanti.map(p => [p, h('div')]));
+  const fine = h('div', { 'aria-live': 'polite', 'aria-atomic': 'true' });
   let pasti = [];
 
   const calcola = () => {
     const ob = stato.piano.obiettivo;
     const fatto = c.somma(giorno().pasti);
     pasti = c.chiudiGiornata(
-      mancanti.filter(p => scelte[p] >= 0 && lista[p][scelte[p]]).map(p => ({ pasto: p, voci: segnaFissi(p, lista[p][scelte[p]].voci) })),
+      mancanti.filter(p => scelte[p] >= 0 && lista[p][scelte[p]]).map(p => ({ pasto: p, voci: segnaFissi(lista[p][scelte[p]].voci) })),
       Object.fromEntries(c.MACRO.map(k => [k, ob[k] - fatto[k]])), stato.alimenti);
     const tot = c.somma([fatto, ...pasti.map(p => c.macroVoci(p.voci, stato.alimenti))]);
     const v = c.verdetto(tot, ob);
-    risultato.replaceChildren(
-      ...pasti.map(p => h('p', {}, h('strong', {}, `${maiuscola(p.pasto)}: `), c.descrivi(p.voci))),
-      h('p', { class: 'totale' }, `Fine giornata: ${numeri(tot)}`),
+    for (const p of mancanti) {
+      const nuovo = pasti.find(x => x.pasto === p);
+      risultati[p].replaceChildren(nuovo ? dosi(nuovo.voci) : '');
+    }
+    fine.replaceChildren(
+      h('p', { class: 'totale' }, h('span', {}, 'A fine giornata'), ...numeri(tot)),
       v === 'SI' ? '' : h('p', { class: 'errore' }, v === 'OVER'
         ? 'Anche riducendo le dosi resti sopra l\'obiettivo.'
         : 'Con questi pasti resti sotto l\'obiettivo, anche aumentando le dosi.'));
@@ -275,56 +315,68 @@ function chiudiGiornata() {
       $('finestra').close();
     },
   },
-  h('p', { class: 'tenue' }, 'Stessi ingredienti, cambiano solo i grammi.'),
-  mancanti.map(p => h('label', {}, maiuscola(p),
-    h('select', { onchange: e => { scelte[p] = Number(e.target.value); calcola(); } },
-      lista[p].map((o, i) => h('option', { value: i }, `${o.nome}: ${o.descrizione}`)),
-      h('option', { value: -1 }, 'Lo salto')))),
-  risultato,
-  h('button', { class: 'primario' }, 'Usa queste dosi')));
+  h('p', {}, 'Scegli cosa mangerai: gli ingredienti restano quelli, cambiano i grammi.'),
+  mancanti.map((p, i) => h('div', { class: 'scelta' },
+    campo(`scelta-${i}`, maiuscola(p),
+      h('select', { id: `scelta-${i}`, onchange: e => { scelte[p] = Number(e.target.value); calcola(); } },
+        lista[p].map((o, n) => h('option', { value: n }, o.voci.map(v => v.a).join(', '))),
+        h('option', { value: -1 }, 'Lo salto'))),
+    risultati[p])),
+  fine,
+  h('button', { class: 'tasto' }, 'Usa queste dosi')));
 }
 
 // Ciò che si conta a pezzi (piadine, uova, vasetti) resta intero, anche in un pasto abituale.
-function segnaFissi(pasto, voci) {
+function segnaFissi(voci) {
   const fissi = new Set(stato.piano.alternative.flatMap(x => x.voci).filter(v => v.fisso).map(v => v.a));
   return voci.map(v => ({ ...v, fisso: fissi.has(v.a) || !!stato.alimenti[v.a].pezzo }));
 }
 
 function apriDati() {
+  pastoAperto = null;
   apri('Dati', h('form', { onsubmit: e => e.preventDefault() },
-    h('p', {}, `${Object.values(stato.giorni).filter(g => g.pasti.length).length} giorni registrati, salvati solo su questo dispositivo.`),
-    h('p', { class: 'tenue' }, 'Esporta ogni tanto: se cancelli i dati del browser il diario sparisce.'),
-    h('button', { type: 'button', class: 'primario', onclick: esporta }, 'Esporta pasti.csv'),
-    h('button', { type: 'button', onclick: () => $('file').click() }, 'Importa file CSV'),
-    h('p', { class: 'tenue' }, 'Puoi importare alimenti.csv, piano.csv e pasti.csv. I giorni già registrati qui non cambiano.')));
+    h('p', {}, `${Object.values(stato.giorni).filter(g => g.pasti.length).length} giorni registrati, salvati solo su questo dispositivo. Esporta ogni tanto: se cancelli i dati del browser il diario sparisce.`),
+    h('button', { type: 'button', class: 'tasto', onclick: esporta }, 'Esporta pasti.csv'),
+    h('p', {}, 'Puoi importare alimenti.csv, piano.csv e pasti.csv. I giorni già registrati qui non cambiano.'),
+    h('button', { type: 'button', class: 'tasto secondario', onclick: () => $('file').click() }, 'Importa file CSV')));
 }
 
 // ---------- Schermata ----------
-function cruscotto(pasti) {
+let disegnati = { data: null, n: 0 };
+
+// Un barattolo per macro, uno strato per pasto. I numeri accanto dicono le stesse cose a chi non lo vede.
+function barattoli(pasti) {
   const ob = stato.piano.obiettivo;
   const tot = c.somma(pasti);
-  return h('section', { class: 'cruscotto', 'aria-label': 'Quanto manca' }, h('div', { class: 'macro' }, c.MACRO.map(k => {
+  const aggiunto = disegnati.data === data && pasti.length === disegnati.n + 1;
+  disegnati = { data, n: pasti.length };
+  return h('section', { class: 'barattoli', 'aria-label': 'Quanto manca' }, c.MACRO.map(k => {
     const manca = ob[k] - tot[k];
     const scala = Math.max(ob[k], tot[k]);
-    return h('div', { stile: { '--c': `var(--${k})` } },
-      h('span', { class: 'tenue' }, maiuscola(NOMI[k])),
-      h('strong', {}, `${Math.abs(manca)} g`),
-      h('div', { class: 'barra', 'aria-hidden': 'true' }, pasti.filter(p => p[k]).map(p => h('i', { stile: { width: `calc(${p[k] / scala * 100}% - 2px)` } }))),
-      h('span', { class: 'tenue' }, manca >= 0 ? `mancano su ${ob[k]}` : `oltre i ${ob[k]}`));
-  })));
+    return h('div', { class: 'scaffale', stile: { '--c': `var(--${k})` } },
+      h('h2', {}, maiuscola(NOMI[k])),
+      h('div', { class: 'barattolo', 'aria-hidden': 'true' }, h('div', {}, pasti.map((p, i) => p[k] > 0
+        && h('i', { class: aggiunto && i === pasti.length - 1 && 'nuovo', stile: { height: `${p[k] / scala * 100}%` } })))),
+      h('p', {}, h('strong', {}, `${Math.abs(manca)} g`), manca >= 0 ? ' mancano' : ' in più', h('br'), ` su ${ob[k]}`));
+  }));
 }
 
 function schedaPasto(pasto) {
   const g = giorno();
   const registrati = g.pasti.map((p, i) => ({ p, i })).filter(x => x.p.pasto === pasto);
-  const testa = h('header', {}, h('h2', {}, maiuscola(pasto)),
-    (registrati.length || pasto === 'extra') && h('button', { class: 'aggiungi', onclick: () => modificaPasto(pasto) }, 'Aggiungi altro'));
+  const titolo = h('h2', { tabindex: '-1', 'data-titolo': pasto }, maiuscola(pasto));
 
   if (registrati.length || pasto === 'extra') {
-    return h('section', { class: 'pasto' + (registrati.length ? ' fatto' : '') }, testa, registrati.map(({ p, i }) => h('div', { class: 'opzione' },
-      h('button', { class: 'voce', 'aria-label': `Modifica ${pasto}: ${p.descrizione}`, onclick: () => modificaPasto(pasto, p, i) },
-        p.descrizione, h('span', { class: 'numeri' }, numeri(p))),
-      h('button', { class: 'icona nudo', 'aria-label': `Elimina ${pasto}: ${p.descrizione}`, onclick: () => conAnnulla('Pasto eliminato', x => { x.pasti.splice(i, 1); delete x.proposte; }) }, '×'))));
+    const aggiungi = testo => h('button', { class: 'testuale', 'aria-label': `${testo}, ${pasto}`, onclick: () => modificaPasto(pasto) }, testo);
+    return h('section', { class: 'pasto' }, titolo,
+      registrati.map(({ p, i }, n) => h('div', { class: 'fatto' },
+        h('p', {}, p.descrizione),
+        h('p', { class: 'nota' }, numeri(p)),
+        h('div', { class: 'azioni' },
+          h('button', { class: 'testuale', 'aria-label': `Modifica ${pasto}: ${p.descrizione}`, onclick: () => modificaPasto(pasto, p, i) }, 'Modifica'),
+          h('button', { class: 'testuale', 'aria-label': `Elimina ${pasto}: ${p.descrizione}`, onclick: () => conAnnulla('Pasto eliminato', x => { x.pasti.splice(i, 1); delete x.proposte; }) }, 'Elimina'),
+          n === registrati.length - 1 && aggiungi('Aggiungi altro')))),
+      !registrati.length && aggiungi('Aggiungi'));
   }
 
   const lista = opzioniDi(pasto);
@@ -332,15 +384,18 @@ function schedaPasto(pasto) {
   if (proposta?.every(v => stato.alimenti[v.a])) lista.unshift({
     nome: 'Per chiudere la giornata', proposta: true, voci: proposta, descrizione: c.descrivi(proposta), ...c.macroVoci(proposta, stato.alimenti),
   });
-  const bottone = (o, primo) => h('div', { class: 'opzione' },
-    h('button', { class: 'voce' + (primo ? ' primario' : ''), onclick: () => registra(pasto, o) },
-      o.descrizione, h('span', { class: 'numeri' }, `${numeri(o)} · ${o.nome}`)),
-    h('button', { class: 'icona nudo', 'aria-label': `Cambia le dosi: ${o.descrizione}`, onclick: () => modificaPasto(pasto, o) }, '✎'));
+  const etichetta = (o, prima) => h('div', { class: prima ? 'etichetta' : 'etichetta breve' },
+    prima && o.voci ? dosi(o.voci) : h('p', {}, o.descrizione),
+    h('p', { class: 'nota' }, numeri(o), h('span', {}, o.nome)),
+    h('div', { class: 'azioni' },
+      h('button', { class: prima ? 'tasto' : 'tasto secondario', 'aria-label': `Registra ${pasto}: ${o.descrizione}`, onclick: () => registra(pasto, o) }, 'Registra'),
+      h('button', { class: 'testuale', 'aria-label': `Cambia dosi, ${pasto}: ${o.descrizione}`, onclick: () => modificaPasto(pasto, o) }, 'Cambia dosi')));
   const [prima, ...altre] = lista;
-  return h('section', { class: 'pasto' }, testa, prima && bottone(prima, true),
-    h('details', { 'data-pasto': pasto }, h('summary', {}, altre.length ? `Altro (${altre.length})` : 'Altro'),
-      altre.map(o => bottone(o)),
-      h('button', { class: 'voce', onclick: () => modificaPasto(pasto) }, 'Qualcos\'altro…')));
+  const scrivi = h('button', { class: 'testuale', 'aria-label': `Scrivi un altro pasto per ${pasto}`, onclick: () => modificaPasto(pasto) }, 'Scrivi un altro pasto');
+  return h('section', { class: 'pasto' }, titolo, prima && etichetta(prima, true),
+    altre.length ? h('details', { 'data-pasto': pasto },
+      h('summary', {}, altre.length === 1 ? 'Un\'altra proposta' : `Altre ${altre.length} proposte`),
+      altre.map(o => etichetta(o)), scrivi) : scrivi);
 }
 
 function disegna() {
@@ -348,45 +403,55 @@ function disegna() {
     $('app').replaceChildren(h('main', { class: 'benvenuto' },
       h('h1', {}, bloccato ? 'Il diario non si apre' : 'Porta qui il tuo piano'),
       h('p', { class: bloccato ? 'errore' : null }, bloccato ?? 'Scegli insieme alimenti.csv, piano.csv e, se vuoi lo storico, pasti.csv. Restano su questo dispositivo.'),
-      !bloccato && h('button', { class: 'primario', onclick: () => $('file').click() }, 'Scegli i file')));
+      !bloccato && h('button', { class: 'tasto', onclick: () => $('file').click() }, 'Scegli i file')));
     return;
   }
   const g = giorno();
   const aperti = [...document.querySelectorAll('details[open]')].map(d => d.dataset.pasto);
+  // La schermata si ricrea: chi usa la tastiera deve ritrovarsi nello stesso punto.
+  const attivo = $('app').contains(document.activeElement) ? document.activeElement : null;
+  const punto = attivo?.id ? `#${attivo.id}` : attivo?.closest('.pasto') && `[data-titolo="${CSS.escape(attivo.closest('.pasto').querySelector('h2').dataset.titolo)}"]`;
   const ieri = c.spostaGiorno(oggi, -1);
   const v = c.verdetto(c.somma(g.pasti), stato.piano.obiettivo);
+  const logbook = v === 'SI' ? 'SI' : `NO (${v.toLowerCase()})`;
   const restano = daFare();
   const altri = [...new Set(g.pasti.map(p => p.pasto))].filter(p => !c.PASTI.includes(p));
   const elenco = [...c.PASTI, ...altri].filter(p => p !== 'intra' || g.allenamento || g.pasti.some(x => x.pasto === p));
+  const [quando, ...resto] = nomeData(data).split(', ');
 
   $('app').replaceChildren(
-    h('header', { class: 'giorno riga' },
-      h('button', { class: 'icona nudo', 'aria-label': 'Giorno prima', onclick: () => vai(c.spostaGiorno(data, -1)) }, '‹'),
-      h('h1', { class: 'cresce' }, nomeData(data)),
-      h('button', { class: 'icona nudo', 'aria-label': 'Giorno dopo', disabled: data >= oggi, onclick: () => vai(c.spostaGiorno(data, 1)) }, '›')),
-    cruscotto(g.pasti),
+    h('header', { class: 'testata' },
+      h('div', { class: 'giorno' },
+        h('button', { id: 'prima', class: 'freccia', 'aria-label': 'Giorno prima', onclick: () => vai(c.spostaGiorno(data, -1)) }, '‹'),
+        h('h1', { id: 'data', tabindex: '-1' }, quando, resto.length > 0 && h('span', {}, h('span', { class: 'nascosto' }, ', '), resto.join(', '))),
+        h('button', { id: 'dopo', class: 'freccia', 'aria-label': 'Giorno dopo', disabled: data >= oggi, onclick: () => vai(c.spostaGiorno(data, 1)) }, '›')),
+      barattoli(g.pasti)),
     h('main', {},
       data === oggi && !giorno(ieri).pasti.length && h('div', { class: 'richiamo' },
-        h('p', {}, 'Ieri non hai registrato niente.'), h('button', { onclick: () => vai(ieri) }, 'Recupera')),
+        h('p', {}, 'Ieri non hai registrato niente.'), h('button', { class: 'tasto secondario', onclick: () => vai(ieri) }, 'Recupera')),
       h('div', { class: 'strumenti' },
-        h('button', { 'aria-pressed': String(!!g.allenamento), onclick: () => modificaGiorno(x => { x.allenamento = !x.allenamento; delete x.proposte; }) },
-          g.allenamento ? 'Giorno di allenamento' : 'Giorno di riposo'),
-        g.pasti.length > 0 && restano.length > 0 && h('button', { onclick: chiudiGiornata }, 'Chiudi la giornata'),
+        h('label', { class: 'interruttore', for: 'allenamento' },
+          h('input', { id: 'allenamento', type: 'checkbox', role: 'switch', checked: !!g.allenamento, onchange: () => modificaGiorno(x => { x.allenamento = !x.allenamento; delete x.proposte; }) }),
+          'Giorno di allenamento'),
+        g.pasti.length > 0 && restano.length > 0 && h('button', { id: 'chiudi-giornata', class: 'tasto secondario', onclick: chiudiGiornata }, 'Chiudi la giornata'),
         data < oggi && restano.length > 0 && h('button', {
+          id: 'compila', class: 'tasto secondario',
           onclick: () => conAnnulla('Giorno compilato: correggi ciò che era diverso', x => {
             for (const p of restano) { const o = opzioniDi(p)[0]; if (o) x.pasti.push(voceDiario(p, o)); }
           }),
-        }, 'Compila con i soliti'),
-        h('button', { onclick: apriDati }, 'Dati')),
-      h('div', { class: 'pasti' }, elenco.map(schedaPasto)),
-      g.pasti.length > 0 && h('div', { class: 'richiamo' },
-        h('p', {}, `Macro per il Logbook: ${v === 'SI' ? 'SI' : `NO (${v.toLowerCase()})`}`,
-          restano.length > 0 && h('span', { class: 'tenue' }, ` · mancano ${restano.length} pasti`)),
-        h('button', {
-          onclick: () => navigator.clipboard.writeText(v === 'SI' ? 'SI' : `NO (${v.toLowerCase()})`)
-            .then(() => avvisa('Copiato'), () => avvisa('Copia non riuscita')),
-        }, 'Copia'))));
+        }, 'Compila con i soliti')),
+      elenco.map(schedaPasto),
+      h('footer', {},
+        g.pasti.length > 0 && h('div', { class: 'richiamo' },
+          h('p', {}, 'Macro per il Logbook: ', h('strong', {}, logbook),
+            restano.length > 0 && h('span', { class: 'nota' }, restano.length === 1 ? 'Manca ancora un pasto' : `Mancano ancora ${restano.length} pasti`)),
+          h('button', {
+            id: 'copia', class: 'tasto secondario',
+            onclick: () => navigator.clipboard.writeText(logbook).then(() => avvisa('Copiato'), () => avvisa('Copia non riuscita')),
+          }, 'Copia')),
+        h('button', { id: 'dati', class: 'testuale', onclick: apriDati }, 'Esporta o importa i dati'))));
   for (const p of aperti) document.querySelector(`details[data-pasto="${CSS.escape(p)}"]`)?.setAttribute('open', '');
+  if (punto) (document.querySelector(`${punto}:not(:disabled)`) ?? $('data')).focus({ preventScroll: true });
 }
 
 // ---------- Avvio ----------
@@ -404,6 +469,12 @@ document.addEventListener('visibilitychange', () => {
   if (data === oggi) data = adesso;
   oggi = adesso;
   if (!$('finestra').open) disegna();
+});
+// Il pulsante che ha aperto la finestra può non esserci più: il focus torna al suo pasto.
+$('finestra').addEventListener('close', () => {
+  // Subito dopo la chiusura il browser può indicare ancora un elemento della finestra nascosta.
+  if (document.activeElement !== document.body && !$('finestra').contains(document.activeElement)) return;
+  (document.querySelector(`[data-titolo="${CSS.escape(pastoAperto ?? '')}"]`) ?? $('data'))?.focus({ preventScroll: true });
 });
 carica();
 disegna();

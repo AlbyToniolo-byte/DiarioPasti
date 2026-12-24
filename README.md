@@ -9,6 +9,9 @@ App web per Android che registra i pasti con un tocco e dice quanto manca all'ob
 
 I CSV personali non entrano nel repository (`.gitignore`). L'importazione non cambia mai i giorni già registrati sul telefono.
 
+## Grafica
+Lo sfondo è carta da zucchero: le etichette bianche sono i pasti da registrare, ciò che è scritto sulla carta è già mangiato. Ogni barattolo è un macro, ogni strato un pasto. Il carattere è Asap (SIL OFL, `asap-LICENZA.txt`), incluso perché l'app non fa richieste esterne.
+
 ## Sviluppo
 Nessuna dipendenza e nessuna build. `npm test` prova i calcoli. Per aprirla serve un server locale qualsiasi sulla cartella.
 Dopo ogni modifica cambia `VERSIONE` in `sw.js`, altrimenti il telefono continua a usare i file vecchi.
