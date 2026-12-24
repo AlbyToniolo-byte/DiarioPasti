@@ -7,6 +7,7 @@ const m = (carbo, grassi, pro) => ({ carbo, grassi, pro });
 const alimenti = {
   riso: m(80, 1, 7), pollo: m(0, 1.5, 23), olio: m(0, 100, 0), verdure: m(0, 0, 0),
   whey: m(6, 5, 78), latte: m(5, 1.6, 3.4), 'pane in cassetta': m(49, 3, 8), uova: m(1, 10, 12),
+  piadina: { ...m(47, 14, 7), pezzo: 110, alias: ['piadine'] }, kiwi: { ...m(12, 0.5, 1), pezzo: 75 }, miele: m(80, 0, 0), noci: m(6, 61, 14),
 };
 const piano = c.importaPiano(c.leggiCsv(`pasto,alternativa,alimento,grammi,grammi_riposo,fisso
 obiettivo,,carbo,200,,
@@ -57,20 +58,27 @@ test('descrizioni lette solo se riconosciute per intero', () => {
   assert.deepEqual(l('alternativa 1, dose piena: riso 110 g, olio ~30 g (circa)'), [{ a: 'riso', g: 110 }, { a: 'olio', g: 30 }]);
   assert.deepEqual(l('whey 20 g in latte 250 ml'), [{ a: 'whey', g: 20 }, { a: 'latte', g: 250 }]);
   assert.deepEqual(l('pane in cassetta 50 g'), [{ a: 'pane in cassetta', g: 50 }]);
+  assert.deepEqual(l('2 piadine (220 g), 3 kiwi'), [{ a: 'piadina', g: 220 }, { a: 'kiwi', g: 225 }]);
   assert.equal(l('riso 100 g, mezza pizza'), null);
+  assert.equal(l('riso, pollo 100 g'), null, 'senza grammi né peso a pezzo non si indovina');
 });
 
-test('opzioni: la più frequente prima, le due dosi contano insieme', () => {
-  const giorni = {
-    '2026-01-01': { pasti: [pasto('riso 100 g, pollo 100 g')] },
-    '2026-01-02': { pasti: [pasto('riso 120 g, pollo 100 g')] },
-    '2026-01-03': { pasti: [pasto('riso 70 g'), pasto('ristorante')] },
-  };
-  const o = c.opzioni('pranzo', { giorni, alimenti, piano, allenamento: false });
-  assert.deepEqual(o.map(x => [x.nome, x.volte]), [['Piano 1', 2], ['Abituale', 1], ['Piano 2', 0]]);
-  assert.equal(o[0].voci[0].g, 120);
-  const fuori = { pasti: [pasto('2 piadine (220 g) (cena saltata)'), pasto('2 piadine (220 g) (cena saltata)')] };
-  assert.equal(c.opzioni('pranzo', { giorni: { '2026-01-01': fuori }, alimenti, piano })[0].descrizione, '2 piadine (220 g)');
+test('opzioni: varianti insieme, recenti prima, dose del piano secondo il giorno', () => {
+  const op = (giorni, allenamento = false) => c.opzioni('pranzo', { giorni, alimenti, piano, allenamento });
+  const g = (...d) => Object.fromEntries(d.map(([data, ...p]) => [data, { pasti: p.map(x => pasto(x)) }]));
+
+  const varianti = op(g(['2026-01-01', 'riso 100 g, pollo 100 g'], ['2026-01-02', 'riso 120 g, pollo 100 g'],
+    ['2026-01-03', 'whey 20 g, latte 250 ml, miele 20 g, noci 15 g'], ['2026-01-04', 'whey 20 g, latte 250 ml, miele 20 g, kiwi'],
+    ['2026-01-05', 'whey 25 g, latte 250 ml, miele 20 g', 'ristorante']));
+  assert.deepEqual(varianti.map(x => x.nome), ['Abituale', 'Piano 1', 'Piano 2']);
+  assert.equal(varianti[0].descrizione, 'whey 25 g, latte 250 g, miele 20 g');
+  assert.equal(varianti[1].voci[0].g, 120);
+
+  const vecchie = op(g(['2026-01-01', 'riso 70 g, olio 5 g'], ['2026-01-02', 'riso 70 g, olio 5 g'], ['2026-03-01', '2 piadine (220 g)']));
+  assert.deepEqual(vecchie.slice(0, 2).map(x => x.descrizione), ['piadina 220 g', 'riso 70 g, olio 5 g']);
+
+  const fuori = op(g(['2026-01-01', '2 toast (220 g) (cena saltata)', '2 toast (220 g) (cena saltata)']));
+  assert.equal(fuori[0].descrizione, '2 toast (220 g)');
 });
 
 test('verdetto ai limiti', () => {

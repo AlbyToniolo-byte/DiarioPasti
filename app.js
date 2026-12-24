@@ -98,7 +98,7 @@ const voceDiario = (pasto, o) => ({
   carbo: o.carbo, grassi: o.grassi, pro: o.pro,
 });
 
-const registra = (pasto, o) => conAnnulla(`${maiuscola(pasto)} registrato`, g => {
+const registra = (pasto, o) => conAnnulla(`Registrato: ${pasto}`, g => {
   g.pasti.push(voceDiario(pasto, o));
   if (pasto === 'intra') g.allenamento = true;
   // Le altre dosi proposte valgono solo se il pasto registrato è quello previsto.
@@ -173,7 +173,7 @@ function modificaPasto(pasto, partenza, indice = null) {
       if (indice === null) g.pasti.push(voceDiario(pasto, o)); else g.pasti[indice] = voceDiario(pasto, o);
       delete g.proposte;
     };
-    conAnnulla(indice === null ? `${maiuscola(pasto)} registrato` : 'Pasto modificato', f);
+    conAnnulla(indice === null ? `Registrato: ${pasto}` : 'Pasto modificato', f);
     $('finestra').close();
   };
 
@@ -284,10 +284,10 @@ function chiudiGiornata() {
   h('button', { class: 'primario' }, 'Usa queste dosi')));
 }
 
-// Uova, vasetti e bustine restano interi anche quando arrivano da un pasto abituale.
+// Ciò che si conta a pezzi (piadine, uova, vasetti) resta intero, anche in un pasto abituale.
 function segnaFissi(pasto, voci) {
   const fissi = new Set(stato.piano.alternative.flatMap(x => x.voci).filter(v => v.fisso).map(v => v.a));
-  return voci.map(v => ({ ...v, fisso: fissi.has(v.a) }));
+  return voci.map(v => ({ ...v, fisso: fissi.has(v.a) || !!stato.alimenti[v.a].pezzo }));
 }
 
 function apriDati() {

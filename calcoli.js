@@ -81,7 +81,11 @@ export function tipoCsv(testata) {
 }
 
 export const importaAlimenti = righe => Object.fromEntries(righe.map(r =>
-  [r.alimento, Object.fromEntries(MACRO.map(k => [k, numero(r[k], r.alimento)]))]));
+  [r.alimento, {
+    ...Object.fromEntries(MACRO.map(k => [k, numero(r[k], r.alimento)])),
+    ...(r.pezzo && { pezzo: numero(r.pezzo, r.alimento) }),
+    ...(r.alias && { alias: r.alias.split('|') }),
+  }]));
 
 export function importaPiano(righe, alimenti) {
   const piano = { obiettivo: {}, alternative: [] };
@@ -120,63 +124,99 @@ export function importaPasti(righe, giorni, alimenti) {
 }
 
 // ---------- Abitudini ----------
+// Le note tra parentesi valgono per quel giorno, i grammi tra parentesi no: "2 piadine (220 g)".
 const pulisci = d => d.toLowerCase()
-  .replace(/\([^)]*\)/g, '')
+  .replace(/\((?!~?\d+ g\))[^)]*\)/g, '')
   .replace(/^(alternativa \d|solita)[^:]*:/, '')
   .replace(/\s+/g, ' ').trim();
 
 // Restituisce le voci solo se riconosce tutto: meglio un pasto non modificabile che uno sbagliato.
 export function leggiDescrizione(descrizione, alimenti) {
+  const trova = nome => {
+    const n = nome.replaceAll('/', ' ').trim();
+    return alimenti[n] ? n : Object.keys(alimenti).find(a => alimenti[a].alias?.includes(n));
+  };
+  const leggi = pezzo => {
+    const p = pezzo.trim();
+    // "riso 150 g", "latte ps 250 ml", "2 piadine (220 g)"
+    const peso = p.match(/^(?:\d+ )?(.+?) \(?~?(\d+(?:[.,]\d+)?) (?:g|ml)\)?$/);
+    if (peso && trova(peso[1])) return { a: trova(peso[1]), g: Number(peso[2].replace(',', '.')) };
+    // "3 kiwi", "banana": serve il peso di un pezzo.
+    const [, n = '1', nome] = p.match(/^(?:(\d+) )?(.+)$/) ?? [];
+    const a = nome && trova(nome);
+    if (a && alimenti[a].pezzo) return { a, g: Number(n) * alimenti[a].pezzo };
+    return a && kcal(alimenti[a]) === 0 ? { a, g: 0 } : null;
+  };
   const t = pulisci(descrizione);
   // Prima solo le virgole, perché " in " e " con " possono stare nel nome ("pane in cassetta").
-  for (const sep of [/,\s+/, /,\s+|\s\+\s|\scon\s|\sin\s/]) {
-    const voci = t.split(sep).map(pezzo => {
-      const p = pezzo.trim();
-      if (alimenti[p] && kcal(alimenti[p]) === 0) return { a: p, g: 0 };
-      const m = p.match(/^(.+?) ~?(\d+(?:[.,]\d+)?) (?:g|ml)$/);
-      const a = m?.[1].replaceAll('/', ' ');
-      return a && alimenti[a] ? { a, g: Number(m[2].replace(',', '.')) } : null;
-    });
+  for (const sep of [/,\s+/, /,\s+|\s\+\s|\scon\s|\sin\s|\se\s/]) {
+    const voci = t.split(sep).map(leggi);
     if (voci.every(Boolean)) return voci;
   }
   return null;
 }
 
-const chiave = (voci, descrizione) => voci
-  ? voci.filter(v => v.g).map(v => `${v.a}:${v.g}`).sort().join('|')
-  : pulisci(descrizione);
-
 export const vociAlternativa = (alt, allenamento) =>
   alt.voci.map(v => ({ a: v.a, g: allenamento ? v.g : v.riposo, ...(v.fisso && { fisso: true }) }));
 
-// Alternative del piano più i pasti abituali, dal più frequente.
+const giorniTra = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
+
+const stesseDosi = (a, b) => {
+  const k = voci => voci.filter(v => v.g).map(v => `${v.a}:${v.g}`).sort().join('|');
+  return k(a) === k(b);
+};
+
+// Quota di ingredienti in comune: kiwi al posto delle nocciole è la stessa colazione,
+// tonno al posto del pollo è un altro pranzo.
+function simili(a, b) {
+  const x = new Set(a.filter(v => v.g).map(v => v.a)), y = new Set(b.filter(v => v.g).map(v => v.a));
+  return x.intersection(y).size / x.union(y).size;
+}
+
+// Alternative del piano più i pasti abituali. Le varianti dello stesso pasto formano un gruppo,
+// mostrato con le ultime dosi usate; un pasto vale la metà ogni 14 giorni che passano.
 export function opzioni(pasto, { giorni, alimenti, piano, allenamento }) {
-  const mappa = new Map();
-  for (const alt of piano.alternative.filter(x => x.pasto === pasto)) {
-    const voci = vociAlternativa(alt, allenamento);
-    const opzione = { nome: `Piano ${alt.nome}`, voci, descrizione: descrivi(voci), ...macroVoci(voci, alimenti), volte: 0, ultima: '' };
-    // Entrambe le dosi contano per la stessa alternativa.
-    for (const a of [true, false]) mappa.set(chiave(vociAlternativa(alt, a)), opzione);
-  }
-  for (const data of Object.keys(giorni).sort()) {
+  const gruppi = [];
+  const date = Object.keys(giorni).filter(d => giorni[d].pasti.length).sort();
+  for (const data of date) {
+    const peso = 0.5 ** (giorniTra(data, date.at(-1)) / 14);
     for (const p of giorni[data].pasti.filter(x => x.pasto === pasto)) {
-      const voci = p.voci?.every(v => alimenti[v.a]) ? p.voci : null;
-      const k = chiave(voci, p.descrizione);
-      if (!mappa.has(k)) mappa.set(k, {
-        nome: 'Abituale', voci, // Le note tra parentesi ("colazione saltata") valgono per quel giorno, le quantità no.
-        descrizione: voci ? descrivi(voci) : p.descrizione.replace(/\s*\([^)\d]*\)/g, ''),
-        ...(voci ? macroVoci(voci, alimenti) : Object.fromEntries(MACRO.map(m => [m, p[m]]))), volte: 0,
-      });
-      const o = mappa.get(k);
-      o.volte++;
-      o.ultima = data;
+      const voci = p.voci?.every(v => alimenti[v.a]) && p.voci.some(v => v.g) ? p.voci : null;
+      const testo = pulisci(p.descrizione);
+      let g = voci
+        ? gruppi.filter(x => x.voci && simili(x.voci, voci) >= 0.6).sort((a, b) => simili(b.voci, voci) - simili(a.voci, voci))[0]
+        : gruppi.find(x => x.testo === testo);
+      if (!g) gruppi.push(g = { punti: 0, volte: 0, storia: [] });
+      Object.assign(g, { voci, testo, pasto: p, punti: g.punti + peso, volte: g.volte + 1 });
+      if (voci) g.storia.push({ voci, peso });
     }
   }
-  const tutte = [...new Set(mappa.values())];
-  const ordine = (a, b) => b.volte - a.volte || b.ultima.localeCompare(a.ultima);
-  // Un pasto senza grammi fatto una volta sola è di solito un ristorante: non è un'abitudine.
-  const abituali = tutte.filter(o => o.nome === 'Abituale' && (o.voci || o.volte > 1)).sort(ordine).slice(0, 3);
-  return [...tutte.filter(o => o.nome !== 'Abituale'), ...abituali].sort(ordine);
+
+  const delPiano = piano.alternative.filter(x => x.pasto === pasto).map(alt => {
+    const voci = vociAlternativa(alt, allenamento);
+    const dosi = [true, false].map(a => vociAlternativa(alt, a));
+    const g = gruppi.find(x => x.voci && simili(x.voci, voci) === 1);
+    const uguali = (g?.storia ?? []).filter(x => dosi.some(d => stesseDosi(d, x.voci)));
+    return {
+      nome: `Piano ${alt.nome}`, voci, descrizione: descrivi(voci), ...macroVoci(voci, alimenti),
+      gruppo: g?.punti ?? 0, punti: uguali.reduce((s, x) => s + x.peso, 0),
+      // Le ultime dosi sono già quelle del piano: niente doppione.
+      copre: g && dosi.some(d => stesseDosi(d, g.voci)) ? g : null,
+    };
+  });
+  const ordine = (a, b) => b.gruppo - a.gruppo || b.punti - a.punti;
+  const abituali = gruppi
+    // Un pasto non riconosciuto e fatto una volta sola è di solito un ristorante.
+    .filter(g => (g.voci || g.volte > 1) && !delPiano.some(o => o.copre === g))
+    .map(g => ({
+      nome: 'Abituale', voci: g.voci,
+      descrizione: g.voci ? descrivi(g.voci) : g.pasto.descrizione.replace(/\s*\([^)\d]*\)/g, ''),
+      ...(g.voci ? macroVoci(g.voci, alimenti) : Object.fromEntries(MACRO.map(m => [m, g.pasto[m]]))),
+      gruppo: g.punti,
+      punti: g.voci ? g.storia.filter(x => stesseDosi(x.voci, g.voci)).reduce((s, x) => s + x.peso, 0) : g.punti,
+    }))
+    .sort(ordine).slice(0, 4);
+  return [...delPiano, ...abituali].sort(ordine);
 }
 
 // ---------- Giornata ----------

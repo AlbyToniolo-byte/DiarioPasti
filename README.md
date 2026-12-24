@@ -3,7 +3,7 @@
 App web per Android che registra i pasti con un tocco e dice quanto manca all'obiettivo di carboidrati, grassi e proteine. Funziona offline. I dati restano nel browser del telefono.
 
 ## File da importare
-- `alimenti.csv`: `alimento,carbo,grassi,pro,note`, valori per 100 g.
+- `alimenti.csv`: `alimento,carbo,grassi,pro,note,pezzo,alias`, valori per 100 g. `pezzo` sono i grammi di un'unità ("3 kiwi"), `alias` gli altri nomi separati da `|`. Le ultime due colonne sono facoltative.
 - `piano.csv`: `pasto,alternativa,alimento,grammi,grammi_riposo,fisso`. `grammi_riposo` è la dose nei giorni senza allenamento, vuota se uguale. `fisso` vale 1 per ciò che non si divide (uova, vasetti). Tre righe con pasto `obiettivo` danno i macro del giorno.
 - `pasti.csv`: `data,pasto,descrizione,carbo,grassi,pro`. È anche il formato di esportazione.
 
