@@ -1,0 +1,14 @@
+{
+  "name": "Marea",
+  "short_name": "Marea",
+  "lang": "it",
+  "start_url": "./?apri",
+  "scope": "./",
+  "display": "browser",
+  "background_color": "#fdf3ff",
+  "theme_color": "#bdf3dc",
+  "icons": [
+    { "src": "../icona-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "../icona-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
