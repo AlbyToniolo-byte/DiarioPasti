@@ -6,7 +6,7 @@
 
 Registra i pasti con un tocco e vedi quanto manca all'obiettivo di carboidrati, grassi e proteine.
 
-**[Apri l'app](https://albytoniolo-byte.github.io/DiarioPasti/)** · [Funzioni](#funzioni) · [Per iniziare](#per-iniziare) · [Sviluppo](#sviluppo)
+**[Apri l'app](https://albytoniolo-byte.github.io/DiarioPasti/)** · [Funzioni](#funzioni) · [Marea](#marea) · [Per iniziare](#per-iniziare) · [Sviluppo](#sviluppo)
 
 <img src="docs/registra.gif" width="320" alt="Registrazione di due pasti: la colazione con un tocco su Registra, poi il pranzo dopo aver portato il riso da 80 a 110 grammi. A ogni pasto le tre onde dei macro salgono e si apre la scheda successiva.">
 
@@ -16,7 +16,7 @@ Registra i pasti con un tocco e vedi quanto manca all'obiettivo di carboidrati, 
 - **Funziona senza rete.** Dopo la prima apertura si usa anche offline e si installa come un'app.
 - **I dati restano tuoi.** Niente account e niente server: il diario sta nel browser del dispositivo.
 
-Piano, alimenti e pasti nelle immagini sono inventati.
+Piano, alimenti, pasti e allenamenti nelle immagini sono inventati.
 
 ## Funzioni
 
@@ -81,6 +81,38 @@ Le dosi restano tra metà e una volta e mezza quelle di partenza. Ciò che si co
     <td>Su tablet, pieghevoli aperti e computer le onde restano accanto ai pasti.</td>
   </tr>
 </table>
+
+## Marea
+
+Marea è la versione personale del diario. Ha la stessa grafica, ma vive su claude.ai: i dati sono gli stessi su telefono e computer e si può chiedere aiuto a Claude.
+
+> [!NOTE]
+> È una pagina privata: solo il proprietario può aprirla e il suo codice non è in questo repository. Le funzioni qui sotto **non** ci sono nell'app pubblica.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/marea-oggi.png" alt="Mazzo di Marea: sotto le schede dei pasti ci sono Allenamento e Giornata, poi il riepilogo della settimana e il pulsante Chiedi a Claude"></td>
+    <td width="33%"><img src="docs/marea-chat.png" alt="Chat: alla domanda Cosa mangio adesso? Claude risponde con una scheda del pranzo, le dosi e il pulsante Registra"></td>
+    <td width="33%"><img src="docs/marea-stima.png" alt="Finestra Extra con i pulsanti Stima i macro e Stima da una foto e la stima di una pizza margherita"></td>
+  </tr>
+  <tr>
+    <td><b>Tutto nel mazzo.</b> Allenamento e giornata stanno accanto ai pasti.</td>
+    <td><b>Chat con Claude.</b> Conosce piano e pasti registrati e propone cosa mangiare. Registri tu, con un tocco.</td>
+    <td><b>Stima dei macro.</b> Per i cibi fuori tabella, da una descrizione o da una foto del piatto o dell'etichetta.</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="docs/marea-allenamento.png" alt="Seduta Upper A: serie della panca piana con chili, ripetizioni e spunte, i valori dell'ultima volta e il consiglio di salire di carico"></td>
+    <td width="33%"><img src="docs/marea-giornata.png" alt="Scheda Giornata con peso, ore e qualità del sonno, stress, appetito, specchio e allenamento"></td>
+    <td width="33%"><img src="docs/marea-riepilogo.png" alt="Riepilogo della settimana: tabella dei macro giorno per giorno con esito, media e obiettivo"></td>
+  </tr>
+  <tr>
+    <td><b>Allenamento.</b> Segni le serie una a una, partendo dai carichi dell'ultima volta. Se hai completato tutto suggerisce di salire.</td>
+    <td><b>Giornata.</b> Peso, sonno, stress, appetito, passi e note per il coach.</td>
+    <td><b>Riepilogo.</b> Giorni in obiettivo e medie della settimana.</td>
+  </tr>
+</table>
+
+Si possono anche creare alimenti nuovi, a mano o leggendo i valori dalla foto dell'etichetta. Nelle immagini le risposte di Claude sono di esempio. Le stime sono indicative: conviene controllare la porzione prima di registrare.
 
 ## Per iniziare
 
@@ -156,7 +188,7 @@ Poi apri `http://localhost:8000`.
 | `calcoli.js` | Calcoli puri su macro, CSV, abitudini e dosi, provati da `npm test` |
 | `stile.css` | Grafica |
 | `sw.js` | Uso offline |
-| `marea/` | Pagina di avvio di una versione privata del diario su claude.ai, che solo il proprietario può aprire |
+| `marea/` | Pagina di avvio di [Marea](#marea): dà nome e icona al collegamento sulla schermata Home |
 | `docs/` | Immagini di questa pagina |
 
 - Dopo ogni modifica ai file dell'app cambia `VERSIONE` in `sw.js`, altrimenti il telefono continua a usare quelli vecchi.
