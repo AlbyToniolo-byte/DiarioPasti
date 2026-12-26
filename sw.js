@@ -1,5 +1,5 @@
 // A ogni modifica dei file cambia VERSIONE, altrimenti il telefono tiene quelli vecchi.
-const VERSIONE = 'pasti-4';
+const VERSIONE = 'pasti-5';
 const FILE = ['./', './index.html', './stile.css', './instrument-sans.woff2', './app.js', './calcoli.js',
   './manifest.webmanifest', './icona.svg', './icona-192.png', './icona-512.png'];
 

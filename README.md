@@ -167,7 +167,7 @@ pranzo,1,olio d'oliva,15,,
 
 ### `pasti.csv`
 
-Lo storico, nello stesso formato dell'esportazione: `data,pasto,descrizione,carbo,grassi,pro`, con la data come `2026-01-31`.
+Lo storico usa `data,pasto,descrizione,carbo,grassi,pro,allenamento`, con la data come `2026-01-31`. Per ogni giorno con pasti, l'ultima colonna indica allenamento (1) o riposo (0). Se è vuota o manca, come nei vecchi file, il pasto intra indica allenamento.
 
 ## Sviluppo
 

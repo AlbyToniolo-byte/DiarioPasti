@@ -62,8 +62,8 @@ const campoCsv = v => /[",\n]/.test(v) ? `"${String(v).replaceAll('"', '""')}"` 
 
 export function scriviPasti(giorni) {
   const righe = Object.keys(giorni).sort().flatMap(data => giorni[data].pasti.map(p =>
-    [data, p.pasto, p.descrizione, p.carbo, p.grassi, p.pro].map(campoCsv).join(',')));
-  return ['data,pasto,descrizione,carbo,grassi,pro', ...righe].join('\n') + '\n';
+    [data, p.pasto, p.descrizione, p.carbo, p.grassi, p.pro, giorni[data].allenamento == null ? '' : Number(giorni[data].allenamento)].map(campoCsv).join(',')));
+  return ['data,pasto,descrizione,carbo,grassi,pro,allenamento', ...righe].join('\n') + '\n';
 }
 
 function numero(v, dove) {
@@ -118,7 +118,10 @@ export function importaPasti(righe, giorni, alimenti) {
       pasto: r.pasto, descrizione: r.descrizione, voci: leggiDescrizione(r.descrizione, alimenti),
       ...Object.fromEntries(MACRO.map(k => [k, numero(r[k], r.data)])),
     });
-    if (r.pasto === 'intra') g.allenamento = true;
+    if (r.allenamento) {
+      if (!['0', '1'].includes(r.allenamento)) throw new Error(`Allenamento non valido: ${r.data}`);
+      g.allenamento = r.allenamento === '1';
+    } else if (r.pasto === 'intra') g.allenamento = true;
   }
   return { giorni: { ...giorni, ...nuovi }, aggiunti: Object.keys(nuovi).length, saltati: saltati.size };
 }

@@ -36,6 +36,17 @@ test('CSV: virgolette, a capo Windows e andata e ritorno', () => {
   assert.throws(() => c.leggiCsv('a,b\n"x'), /incompleto/);
 });
 
+test('il CSV conserva la scelta di allenamento indipendentemente dal pasto intra', () => {
+  const giorni = {
+    '2026-01-02': { allenamento: true, pasti: [pasto('riso 50 g')] },
+    '2026-01-03': { allenamento: false, pasti: [{ ...pasto('riso 50 g'), pasto: 'intra' }] },
+  };
+  const { righe } = c.leggiCsv(c.scriviPasti(giorni));
+  assert.deepEqual(c.importaPasti(righe, {}, alimenti).giorni, giorni);
+  righe[0].allenamento = '2';
+  assert.throws(() => c.importaPasti(righe, {}, alimenti), /Allenamento/);
+});
+
 test('importare non sovrascrive un giorno del telefono', () => {
   const miei = { '2026-01-02': { pasti: [pasto('riso 50 g')] } };
   const { righe } = c.leggiCsv('data,pasto,descrizione,carbo,grassi,pro\n2026-01-02,cena,x,1,1,1\n2026-01-03,intra,y,1,1,1');
